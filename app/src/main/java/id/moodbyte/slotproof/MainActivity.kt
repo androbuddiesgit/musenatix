@@ -759,16 +759,6 @@ class MainActivity : Activity() {
         requestNotificationPermissionIfNeeded()
     }
 
-    override fun onResume() {
-        super.onResume()
-        startMonitor()
-    }
-
-    override fun onPause() {
-        stopMonitor()
-        super.onPause()
-    }
-
     // ---------- Lifecycle ----------
 
     @Deprecated("Deprecated in Java")
