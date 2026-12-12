@@ -105,9 +105,71 @@ class SlotStore(context: Context) {
         get() = prefs.getString(KEY_ACTIVE, null)
         set(value) = prefs.edit().putString(KEY_ACTIVE, value).apply()
 
+    // ---------- v2-v4: statistik, ruangan, token, proxy ----------
+
+    var broadcastCount: Int
+        get() = prefs.getInt(KEY_STAT_BROADCAST, 0)
+        set(value) = prefs.edit().putInt(KEY_STAT_BROADCAST, value).apply()
+
+    var discussionCount: Int
+        get() = prefs.getInt(KEY_STAT_DISCUSSION, 0)
+        set(value) = prefs.edit().putInt(KEY_STAT_DISCUSSION, value).apply()
+
+    fun sentCount(slotId: String): Int = prefs.getInt(KEY_STAT_SENT_PREFIX + slotId, 0)
+
+    fun incrementSent(slotId: String) {
+        prefs.edit().putInt(KEY_STAT_SENT_PREFIX + slotId, sentCount(slotId) + 1).apply()
+    }
+
+    /** Token KontenHub (read-only). Disimpan lokal, tidak pernah ditampilkan utuh lagi di UI. */
+    var kontenhubToken: String
+        get() = prefs.getString(KEY_KONTENHUB_TOKEN, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_KONTENHUB_TOKEN, value.trim()).apply()
+
+    /** Proxy global WebView "host:port", kosong = mati. Bukan per slot (API AndroidX global). */
+    var proxyHostPort: String
+        get() = prefs.getString(KEY_PROXY, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PROXY, value.trim()).apply()
+
+    /** Ruangan divisi: nama -> daftar slotId. */
+    fun loadRooms(): MutableMap<String, List<String>> {
+        val raw = prefs.getString(KEY_ROOMS, null) ?: return mutableMapOf()
+        val result = mutableMapOf<String, List<String>>()
+        try {
+            val obj = JSONObject(raw)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val name = keys.next()
+                val arr = obj.getJSONArray(name)
+                val ids = mutableListOf<String>()
+                for (i in 0 until arr.length()) ids.add(arr.getString(i))
+                result[name] = ids
+            }
+        } catch (e: Exception) {
+            return mutableMapOf()
+        }
+        return result
+    }
+
+    fun saveRooms(rooms: Map<String, List<String>>) {
+        val obj = JSONObject()
+        rooms.forEach { (name, ids) ->
+            val arr = JSONArray()
+            ids.forEach { arr.put(it) }
+            obj.put(name, arr)
+        }
+        prefs.edit().putString(KEY_ROOMS, obj.toString()).apply()
+    }
+
     companion object {
         private const val KEY_SLOTS = "slots_json"
         private const val KEY_KEEP_ALIVE = "keep_alive"
         private const val KEY_ACTIVE = "active_slot_id"
+        private const val KEY_STAT_BROADCAST = "stat_broadcast"
+        private const val KEY_STAT_DISCUSSION = "stat_discussion"
+        private const val KEY_STAT_SENT_PREFIX = "stat_sent_"
+        private const val KEY_KONTENHUB_TOKEN = "kontenhub_token"
+        private const val KEY_PROXY = "proxy_host_port"
+        private const val KEY_ROOMS = "rooms_json"
     }
 }
