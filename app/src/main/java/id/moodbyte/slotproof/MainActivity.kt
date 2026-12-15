@@ -13,7 +13,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +27,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.URLUtil
@@ -109,18 +113,17 @@ class MainActivity : Activity() {
         topBar.addView(smallButton("⚙") { showSettings() })
         root.addView(topBar)
 
-        // Baris aksi v2-v4: Broadcast, Talk, Approval, Stok, Transfer.
-        val actionScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-        }
+        // Baris aksi: 5 tombol sama lebar memenuhi layar, label utuh tidak
+        // terpotong dan tidak perlu digeser (dulu Transfer kepotong di kanan).
         val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actionRow.addView(smallButton("📣 Broadcast") { showBroadcast() })
-        actionRow.addView(smallButton("💬 Talk") { showTalk() })
-        actionRow.addView(smallButton("✅ Approval") { showApprovals() })
-        actionRow.addView(smallButton("📦 Stok") { showKontenHubStock() })
-        actionRow.addView(smallButton("⇄ Transfer") { showTransfer() })
-        actionScroll.addView(actionRow)
-        root.addView(actionScroll)
+        actionRow.addView(actionButton("Broadcast") { showBroadcast() })
+        actionRow.addView(actionButton("Talk") { showTalk() })
+        actionRow.addView(actionButton("Approval") { showApprovals() })
+        actionRow.addView(actionButton("Stok") { showKontenHubStock() })
+        actionRow.addView(actionButton("Transfer") { showTransfer() })
+        root.addView(actionRow)
+
+        applyKeyboardInsets(root)
 
         container = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -165,17 +168,111 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    /**
+     * Keyboard tidak boleh menutupi kolom input chat WebView.
+     * Android 11+: edge-to-edge manual, padding bawah root mengikuti tinggi
+     * keyboard (IME) sehingga container WebView menyusut dan composer
+     * muse.ai tetap terlihat di atas keyboard. Di bawah itu adjustResize
+     * dari manifest yang bekerja.
+     */
+    private fun applyKeyboardInsets(root: View) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        window.setDecorFitsSystemWindows(false)
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            val bars = insets.getInsets(WindowInsets.Type.systemBars())
+            val ime = insets.getInsets(WindowInsets.Type.ime()).bottom
+            view.setPadding(bars.left, bars.top, bars.right, maxOf(ime, bars.bottom))
+            insets
+        }
+        root.requestApplyInsets()
+    }
+
     private fun smallButton(label: String, onClick: () -> Unit): Button {
         return Button(this).apply {
             text = label
+            isAllCaps = false
             textSize = 16f
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = dp(48)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1A1A1A"))
+            setBackgroundColor(Color.parseColor("#262626"))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
             setOnClickListener { onClick() }
         }
+    }
+
+    /** Tombol aksi utama: lebar sama rata, target sentuh penuh, label utuh. */
+    private fun actionButton(label: String, onClick: () -> Unit): Button {
+        return Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 13f
+            maxLines = 1
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = dp(48)
+            setPadding(dp(2), dp(6), dp(2), dp(6))
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#262626"))
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    // ---------- Komponen dialog (kontras tinggi di tema gelap) ----------
+
+    private fun dialogLayout(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(20), dp(16), dp(20), dp(8))
+    }
+
+    private fun sectionLabel(label: String): TextView = TextView(this).apply {
+        text = label
+        setTextColor(Color.parseColor("#FFD60A"))
+        textSize = 15f
+        typeface = Typeface.DEFAULT_BOLD
+        setPadding(0, dp(16), 0, dp(4))
+    }
+
+    /** Input dialog: latar gelap membulat, teks putih, hint abu terang terbaca. */
+    private fun dialogInput(hintText: String): EditText = EditText(this).apply {
+        hint = hintText
+        setTextColor(Color.WHITE)
+        setHintTextColor(Color.parseColor("#BDBDBD"))
+        textSize = 16f
+        minHeight = dp(48)
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = GradientDrawable().apply {
+            setColor(Color.parseColor("#1E1E1E"))
+            cornerRadius = dp(12).toFloat()
+            setStroke(dp(1), Color.parseColor("#424242"))
+        }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, dp(4), 0, dp(4)) }
+    }
+
+    /** Checkbox slot: label nama WAJIB terbaca, satu baris penuh target sentuh. */
+    private fun slotCheckBox(slot: Slot): CheckBox = CheckBox(this).apply {
+        text = slot.name
+        setTextColor(Color.WHITE)
+        textSize = 16f
+        isChecked = true
+        minHeight = dp(48)
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        buttonTintList = ColorStateList.valueOf(Color.parseColor("#FFD60A"))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun rebuildTabs() {
@@ -185,12 +282,15 @@ class MainActivity : Activity() {
             val button = Button(this).apply {
                 text = statusDot(slot.id) + slot.name
                 isAllCaps = false
-                textSize = 14f
+                textSize = 15f
+                minHeight = dp(48)
+                setPadding(dp(14), dp(6), dp(14), dp(6))
+                if (active) typeface = Typeface.DEFAULT_BOLD
                 if (active) {
                     setBackgroundColor(parseColorSafe(slot.colorHex))
                     setTextColor(Color.BLACK)
                 } else {
-                    setBackgroundColor(Color.parseColor("#1A1A1A"))
+                    setBackgroundColor(Color.parseColor("#262626"))
                     setTextColor(parseColorSafe(slot.colorHex))
                 }
                 layoutParams = LinearLayout.LayoutParams(
@@ -208,7 +308,7 @@ class MainActivity : Activity() {
             text = "+ Slot"
             isAllCaps = false
             textSize = 14f
-            setBackgroundColor(Color.parseColor("#1A1A1A"))
+            setBackgroundColor(Color.parseColor("#262626"))
             setTextColor(Color.parseColor("#FFD60A"))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -443,11 +543,7 @@ class MainActivity : Activity() {
     // ---------- Kelola slot ----------
 
     private fun showAddSlot() {
-        val input = EditText(this).apply {
-            hint = "Nama slot, mis. Agen Baru"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-        }
+        val input = dialogInput("Nama slot, mis. Agen Baru")
         AlertDialog.Builder(this)
             .setTitle("Tambah slot")
             .setView(input)
@@ -486,10 +582,9 @@ class MainActivity : Activity() {
     }
 
     private fun showRenameSlot(slot: Slot) {
-        val input = EditText(this).apply {
+        val input = dialogInput("Nama slot").apply {
             setText(slot.name)
             setSelection(slot.name.length)
-            setTextColor(Color.WHITE)
         }
         AlertDialog.Builder(this)
             .setTitle("Ganti nama slot")
@@ -585,12 +680,14 @@ class MainActivity : Activity() {
     private fun showSettings() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 24)
+            setPadding(dp(20), dp(16), dp(20), dp(8))
         }
 
         val keepAliveSwitch = Switch(this).apply {
             text = "Jaga slot tetap hidup"
             setTextColor(Color.WHITE)
+            textSize = 16f
+            minHeight = dp(48)
             isChecked = store.keepAliveEnabled
             setOnCheckedChangeListener { _, checked ->
                 store.keepAliveEnabled = checked
@@ -606,7 +703,7 @@ class MainActivity : Activity() {
         layout.addView(TextView(this).apply {
             text = "Notifikasi persisten + wake lock supaya sesi tidak mudah mati " +
                 "saat aplikasi diminimize. Memakai baterai lebih banyak."
-            setTextColor(Color.GRAY)
+            setTextColor(Color.parseColor("#BDBDBD"))
             textSize = 12f
             setPadding(0, 4, 0, 24)
         })
@@ -623,7 +720,7 @@ class MainActivity : Activity() {
                 isAllCaps = false
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setTextColor(parseColorSafe(slot.colorHex))
-                setBackgroundColor(Color.parseColor("#1A1A1A"))
+                setBackgroundColor(Color.parseColor("#262626"))
                 setOnClickListener { showSlotActions(slot) }
             })
         }
@@ -631,7 +728,7 @@ class MainActivity : Activity() {
             text = "+ Tambah slot"
             isAllCaps = false
             setTextColor(Color.parseColor("#FFD60A"))
-            setBackgroundColor(Color.parseColor("#1A1A1A"))
+            setBackgroundColor(Color.parseColor("#262626"))
             setOnClickListener { showAddSlot() }
         })
 
@@ -642,19 +739,18 @@ class MainActivity : Activity() {
             textSize = 15f
             setPadding(0, 24, 0, 8)
         })
-        val tokenInput = EditText(this).apply {
-            hint = if (store.kontenhubToken.isBlank()) "Token KontenHub"
-                   else "Token tersimpan (••••) — isi untuk ganti, kosongkan untuk hapus"
+        val tokenInput = dialogInput(
+            if (store.kontenhubToken.isBlank()) "Token KontenHub"
+            else "Token tersimpan (••••) — isi untuk ganti, kosongkan untuk hapus"
+        ).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
         }
         layout.addView(tokenInput)
         layout.addView(Button(this).apply {
             text = "Simpan token KontenHub"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1A1A1A"))
+            setBackgroundColor(Color.parseColor("#262626"))
             setOnClickListener {
                 store.kontenhubToken = tokenInput.text.toString()
                 tokenInput.setText("")
@@ -669,18 +765,15 @@ class MainActivity : Activity() {
             textSize = 15f
             setPadding(0, 24, 0, 8)
         })
-        val proxyInput = EditText(this).apply {
-            hint = "host:port, kosong = mati"
+        val proxyInput = dialogInput("host:port, kosong = mati").apply {
             setText(store.proxyHostPort)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
         }
         layout.addView(proxyInput)
         layout.addView(Button(this).apply {
             text = "Terapkan proxy global"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1A1A1A"))
+            setBackgroundColor(Color.parseColor("#262626"))
             setOnClickListener {
                 store.proxyHostPort = proxyInput.text.toString()
                 applyProxy(store.proxyHostPort, silent = false)
@@ -690,14 +783,14 @@ class MainActivity : Activity() {
             text = "Cek IP publik"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1A1A1A"))
+            setBackgroundColor(Color.parseColor("#262626"))
             setOnClickListener { checkIp() }
         })
         layout.addView(Button(this).apply {
             text = "Cek update (GitHub Release)"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1A1A1A"))
+            setBackgroundColor(Color.parseColor("#262626"))
             setOnClickListener { checkUpdate() }
         })
 
@@ -708,7 +801,7 @@ class MainActivity : Activity() {
             text = "\nStatistik lokal\n" +
                 "Broadcast: ${store.broadcastCount} • Diskusi selesai: ${store.discussionCount}\n" +
                 perSlot
-            setTextColor(Color.GRAY)
+            setTextColor(Color.parseColor("#BDBDBD"))
             textSize = 12f
             setPadding(0, 24, 0, 0)
         })
@@ -725,7 +818,7 @@ class MainActivity : Activity() {
                 } else {
                     "MULTI_PROFILE: NOT supported — isolasi sesi tidak terjamin"
                 }
-            setTextColor(Color.GRAY)
+            setTextColor(Color.parseColor("#BDBDBD"))
             textSize = 12f
             setPadding(0, 24, 0, 0)
         })
@@ -852,29 +945,15 @@ class MainActivity : Activity() {
     // ---------- v2: Broadcast ----------
 
     private fun showBroadcast() {
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 24)
-        }
-        val input = EditText(this).apply {
-            hint = "Pesan untuk semua slot terpilih"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
+        val layout = dialogLayout()
+        val input = dialogInput("Pesan untuk semua slot terpilih").apply {
             minLines = 3
             gravity = Gravity.TOP
         }
         layout.addView(input)
-        layout.addView(TextView(this).apply {
-            text = "Slot tujuan:"
-            setTextColor(Color.parseColor("#FFD60A"))
-            setPadding(0, 24, 0, 8)
-        })
+        layout.addView(sectionLabel("Slot tujuan:"))
         val checks = slots.map { slot ->
-            CheckBox(this).apply {
-                text = slot.name
-                setTextColor(Color.WHITE)
-                isChecked = true
-            }.also { layout.addView(it) }
+            slotCheckBox(slot).also { layout.addView(it) }
         }
         val scroll = ScrollView(this).apply { addView(layout) }
         AlertDialog.Builder(this)
@@ -1016,45 +1095,29 @@ class MainActivity : Activity() {
     private var talkRunning = false
 
     private fun showTalk() {
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 24)
-        }
-        val topicInput = EditText(this).apply {
-            hint = "Topik diskusi. Mention @Nama membatasi peserta ke slot itu."
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
+        val layout = dialogLayout()
+        val topicInput = dialogInput(
+            "Topik diskusi. Mention @Nama membatasi peserta ke slot itu."
+        ).apply {
             minLines = 2
             gravity = Gravity.TOP
         }
         layout.addView(topicInput)
-        layout.addView(TextView(this).apply {
-            text = "Peserta (min. 2, kecuali mention):"
-            setTextColor(Color.parseColor("#FFD60A"))
-            setPadding(0, 24, 0, 8)
-        })
+        layout.addView(sectionLabel("Peserta (min. 2, kecuali mention):"))
         val checks = slots.map { slot ->
-            CheckBox(this).apply {
-                text = slot.name
-                setTextColor(Color.WHITE)
-                isChecked = true
-            }.also { layout.addView(it) }
+            slotCheckBox(slot).also { layout.addView(it) }
         }
 
         // Ruangan divisi: preset peserta.
         val rooms = store.loadRooms()
         if (rooms.isNotEmpty()) {
-            layout.addView(TextView(this).apply {
-                text = "Ruangan divisi — ketuk untuk pakai, tahan untuk hapus:"
-                setTextColor(Color.parseColor("#FFD60A"))
-                setPadding(0, 24, 0, 8)
-            })
+            layout.addView(sectionLabel("Ruangan divisi — ketuk untuk pakai, tahan untuk hapus:"))
             rooms.forEach { (name, ids) ->
                 layout.addView(Button(this).apply {
                     text = name
                     isAllCaps = false
                     setTextColor(Color.WHITE)
-                    setBackgroundColor(Color.parseColor("#1A1A1A"))
+                    setBackgroundColor(Color.parseColor("#262626"))
                     setOnClickListener {
                         slots.forEachIndexed { i, slot -> checks[i].isChecked = slot.id in ids }
                         toast("Ruangan $name dipakai")
@@ -1069,39 +1132,22 @@ class MainActivity : Activity() {
                 })
             }
         }
-        val roomNameInput = EditText(this).apply {
-            hint = "Nama ruangan baru (opsional, dari peserta tercentang)"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-        }
+        val roomNameInput = dialogInput("Nama ruangan baru (opsional, dari peserta tercentang)")
         layout.addView(roomNameInput)
 
-        val roundsInput = EditText(this).apply {
-            hint = "Putaran 1-3"
+        val roundsInput = dialogInput("Putaran 1-3").apply {
             setText("1")
             inputType = InputType.TYPE_CLASS_NUMBER
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
         }
         layout.addView(roundsInput)
 
         // Polling sederhana.
-        layout.addView(TextView(this).apply {
-            text = "Polling (opsional): isi pertanyaan + opsi pisah koma, lalu tombol Polling."
-            setTextColor(Color.parseColor("#FFD60A"))
-            setPadding(0, 24, 0, 8)
-        })
-        val pollQuestion = EditText(this).apply {
-            hint = "Pertanyaan polling"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-        }
+        layout.addView(sectionLabel(
+            "Polling (opsional): isi pertanyaan + opsi pisah koma, lalu tombol Polling."
+        ))
+        val pollQuestion = dialogInput("Pertanyaan polling")
         layout.addView(pollQuestion)
-        val pollOptions = EditText(this).apply {
-            hint = "Opsi, mis: Setuju, Tidak, Ragu"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-        }
+        val pollOptions = dialogInput("Opsi, mis: Setuju, Tidak, Ragu")
         layout.addView(pollOptions)
 
         val transcript = TextView(this).apply {
@@ -1509,7 +1555,7 @@ class MainActivity : Activity() {
             this.text = text
             setTextColor(Color.WHITE)
             textSize = 13f
-            setPadding(48, 24, 48, 24)
+            setPadding(dp(20), dp(16), dp(20), dp(8))
         }
         AlertDialog.Builder(this)
             .setTitle("Stok KontenHub — queued/pending (${interesting.size})")
@@ -1527,30 +1573,28 @@ class MainActivity : Activity() {
         }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 24)
+            setPadding(dp(20), dp(16), dp(20), dp(8))
         }
         val names = slots.map { it.name }
-        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
-        layout.addView(TextView(this).apply {
-            text = "Dari slot:"
-            setTextColor(Color.parseColor("#FFD60A"))
-        })
-        val sourceSpinner = Spinner(this).apply { this.adapter = adapter }
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, names).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        layout.addView(sectionLabel("Dari slot:"))
+        val sourceSpinner = Spinner(this).apply {
+            this.adapter = adapter
+            minimumHeight = dp(48)
+        }
         layout.addView(sourceSpinner)
-        layout.addView(TextView(this).apply {
-            text = "Ke slot:"
-            setTextColor(Color.parseColor("#FFD60A"))
-            setPadding(0, 16, 0, 0)
-        })
+        layout.addView(sectionLabel("Ke slot:"))
         val destSpinner = Spinner(this).apply {
             this.adapter = adapter
             setSelection(1)
+            minimumHeight = dp(48)
         }
         layout.addView(destSpinner)
-        val input = EditText(this).apply {
-            hint = "Teks/skill yang ditransfer (kosongkan lalu ambil balasan terakhir sumber)"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
+        val input = dialogInput(
+            "Teks/skill yang ditransfer (kosongkan lalu ambil balasan terakhir sumber)"
+        ).apply {
             minLines = 4
             gravity = Gravity.TOP
         }
@@ -1559,7 +1603,7 @@ class MainActivity : Activity() {
             text = "Ambil balasan terakhir slot sumber"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1A1A1A"))
+            setBackgroundColor(Color.parseColor("#262626"))
             setOnClickListener {
                 val source = slots[sourceSpinner.selectedItemPosition]
                 readLastReply(source) { reply ->

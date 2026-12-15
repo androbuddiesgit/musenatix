@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SlotProof" parent="android:Theme.Material.Light.NoActionBar">
+    <!-- Tema GELAP: UI aplikasi hitam, dialog harus gelap juga. Tema Light lama
+         membuat dialog putih sementara teks kustom putih/kuning -> tidak terbaca. -->
+    <style name="Theme.SlotProof" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#0A0A0A</item>
         <item name="android:statusBarColor">#0A0A0A</item>
+        <item name="android:navigationBarColor">#0A0A0A</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">#FFD60A</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#BDBDBD</item>
+        <item name="android:textColorHint">#BDBDBD</item>
     </style>
 </resources>
