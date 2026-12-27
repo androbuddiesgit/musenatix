@@ -14,6 +14,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -33,6 +34,7 @@ import android.webkit.DownloadListener
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -43,6 +45,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.Switch
@@ -73,6 +76,11 @@ class MainActivity : Activity() {
     private lateinit var tabRow: LinearLayout
     private lateinit var container: FrameLayout
     private lateinit var statusText: TextView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var errorBanner: LinearLayout
+    private lateinit var errorText: TextView
+    private val loadingSlots = mutableSetOf<String>()
+    private val slotErrors = mutableMapOf<String, String>()
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -91,8 +99,8 @@ class MainActivity : Activity() {
         }
 
         statusText = TextView(this).apply {
-            textSize = 12f
-            setPadding(24, 14, 24, 6)
+            textSize = 11f
+            setPadding(dp(12), dp(6), dp(12), dp(2))
         }
         root.addView(statusText)
         refreshStatusText()
@@ -109,21 +117,49 @@ class MainActivity : Activity() {
         tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tabScroll.addView(tabRow)
         topBar.addView(tabScroll)
-        topBar.addView(smallButton("↻") { activeWebView()?.reload() })
-        topBar.addView(smallButton("⚙") { showSettings() })
+        topBar.addView(smallButton("↻", "Muat ulang slot aktif") { activeWebView()?.reload() })
+        topBar.addView(smallButton("⚙", "Pengaturan") { showSettings() })
         root.addView(topBar)
 
         // Baris aksi: 5 tombol sama lebar memenuhi layar, label utuh tidak
         // terpotong dan tidak perlu digeser (dulu Transfer kepotong di kanan).
         val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actionRow.addView(actionButton("Broadcast") { showBroadcast() })
-        actionRow.addView(actionButton("Talk") { showTalk() })
+        actionRow.addView(actionButton("Siaran") { showBroadcast() })
+        actionRow.addView(actionButton("Diskusi") { showTalk() })
         actionRow.addView(actionButton("Approval") { showApprovals() })
         actionRow.addView(actionButton("Stok") { showKontenHubStock() })
         actionRow.addView(actionButton("Transfer") { showTransfer() })
         root.addView(actionRow)
 
-        applyKeyboardInsets(root)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = false
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(3)
+            )
+        }
+        root.addView(progressBar)
+
+        errorText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.parseColor("#FF8A80"))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        errorBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(6), dp(8), dp(6))
+            setBackgroundColor(Color.parseColor("#2A1215"))
+            visibility = View.GONE
+            addView(errorText)
+            addView(smallButton("Coba lagi", "Coba muat ulang") {
+                activeSlotId?.let { slotErrors.remove(it) }
+                refreshLoadUi()
+                activeWebView()?.reload()
+            })
+        }
+        root.addView(errorBanner)
 
         container = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -132,6 +168,9 @@ class MainActivity : Activity() {
         }
         root.addView(container)
         setContentView(root)
+        // Insets WAJIB setelah setContentView: dipasang sebelumnya, padding
+        // status bar tidak teraplikasi dan teks status menimpa jam (screenshot user).
+        applyKeyboardInsets(root)
 
         slots.forEach { ensureWebView(it) }
         rebuildTabs()
@@ -159,17 +198,37 @@ class MainActivity : Activity() {
 
     private fun refreshStatusText() {
         if (multiProfileSupported) {
-            statusText.text = "MULTI_PROFILE: supported — tiap slot sesi terpisah"
-            statusText.setTextColor(Color.parseColor("#FFD60A"))
+            statusText.text = "Sesi tiap slot terpisah"
+            statusText.setTextColor(Color.parseColor("#9E9E9E"))
         } else {
-            statusText.text = "MULTI_PROFILE: NOT supported — PERINGATAN: isolasi sesi " +
-                "TIDAK terjamin di HP ini, semua slot berbagi cookie!"
+            statusText.text = "PERINGATAN: HP ini tidak mendukung sesi terpisah — " +
+                "semua slot berbagi cookie/login yang sama!"
             statusText.setTextColor(Color.parseColor("#FF5252"))
         }
     }
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
+
+    private fun roundedBg(color: Int): GradientDrawable = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(10).toFloat()
+    }
+
+    /** Progress bar + banner error mengikuti slot aktif saja. */
+    private fun refreshLoadUi() {
+        if (!::progressBar.isInitialized) return
+        val id = activeSlotId
+        progressBar.visibility =
+            if (id != null && id in loadingSlots) View.VISIBLE else View.GONE
+        val err = id?.let { slotErrors[it] }
+        if (err.isNullOrBlank()) {
+            errorBanner.visibility = View.GONE
+        } else {
+            errorText.text = "Halaman gagal dimuat: $err"
+            errorBanner.visibility = View.VISIBLE
+        }
+    }
 
     /**
      * Keyboard tidak boleh menutupi kolom input chat WebView.
@@ -187,12 +246,13 @@ class MainActivity : Activity() {
             view.setPadding(bars.left, bars.top, bars.right, maxOf(ime, bars.bottom))
             insets
         }
-        root.requestApplyInsets()
+        root.post { root.requestApplyInsets() }
     }
 
-    private fun smallButton(label: String, onClick: () -> Unit): Button {
+    private fun smallButton(label: String, desc: String, onClick: () -> Unit): Button {
         return Button(this).apply {
             text = label
+            contentDescription = desc
             isAllCaps = false
             textSize = 16f
             minWidth = 0
@@ -200,7 +260,7 @@ class MainActivity : Activity() {
             minHeight = dp(48)
             setPadding(dp(12), dp(6), dp(12), dp(6))
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#262626"))
+            background = roundedBg(Color.parseColor("#262626"))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
@@ -220,7 +280,7 @@ class MainActivity : Activity() {
             minHeight = dp(48)
             setPadding(dp(2), dp(6), dp(2), dp(6))
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#262626"))
+            background = roundedBg(Color.parseColor("#262626"))
             layoutParams = LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
             ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
@@ -287,15 +347,15 @@ class MainActivity : Activity() {
                 setPadding(dp(14), dp(6), dp(14), dp(6))
                 if (active) typeface = Typeface.DEFAULT_BOLD
                 if (active) {
-                    setBackgroundColor(parseColorSafe(slot.colorHex))
+                    background = roundedBg(parseColorSafe(slot.colorHex))
                     setTextColor(Color.BLACK)
                 } else {
-                    setBackgroundColor(Color.parseColor("#262626"))
+                    background = roundedBg(Color.parseColor("#262626"))
                     setTextColor(parseColorSafe(slot.colorHex))
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(6, 6, 6, 6) }
+                ).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) }
                 setOnClickListener { showSlot(slot.id) }
                 setOnLongClickListener {
                     showSlotActions(slot)
@@ -308,11 +368,13 @@ class MainActivity : Activity() {
             text = "+ Slot"
             isAllCaps = false
             textSize = 14f
-            setBackgroundColor(Color.parseColor("#262626"))
+            minHeight = dp(48)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            background = roundedBg(Color.parseColor("#262626"))
             setTextColor(Color.parseColor("#FFD60A"))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(6, 6, 6, 6) }
+            ).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) }
             setOnClickListener { showAddSlot() }
         }
         tabRow.addView(addButton)
@@ -338,6 +400,7 @@ class MainActivity : Activity() {
             }
         }
         rebuildTabs()
+        refreshLoadUi()
     }
 
     // ---------- WebView per slot ----------
@@ -368,12 +431,12 @@ class MainActivity : Activity() {
             useWideViewPort = true
             builtInZoomControls = true
             displayZoomControls = false
-            mediaPlaybackRequiresUserGesture = false
-            allowFileAccess = true
+            mediaPlaybackRequiresUserGesture = true
+            allowFileAccess = false
             allowContentAccess = true
         }
-        webView.webViewClient = SlotWebViewClient()
-        webView.webChromeClient = SlotChromeClient()
+        webView.webViewClient = SlotWebViewClient(slot.id)
+        webView.webChromeClient = SlotChromeClient(slot.id)
         webView.setDownloadListener(SlotDownloadListener())
         webView.visibility = View.GONE
         container.addView(
@@ -388,7 +451,31 @@ class MainActivity : Activity() {
         return webView
     }
 
-    private inner class SlotWebViewClient : WebViewClient() {
+    private inner class SlotWebViewClient(private val slotId: String) : WebViewClient() {
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            loadingSlots.add(slotId)
+            slotErrors.remove(slotId)
+            refreshLoadUi()
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            loadingSlots.remove(slotId)
+            refreshLoadUi()
+        }
+
+        override fun onReceivedError(
+            view: WebView,
+            request: WebResourceRequest,
+            error: WebResourceError
+        ) {
+            if (request.isForMainFrame) {
+                loadingSlots.remove(slotId)
+                slotErrors[slotId] = error.description?.toString()
+                    ?: "kesalahan jaringan (${error.errorCode})"
+                refreshLoadUi()
+            }
+        }
+
         override fun shouldOverrideUrlLoading(
             view: WebView,
             request: WebResourceRequest
@@ -439,7 +526,15 @@ class MainActivity : Activity() {
         }
     }
 
-    private inner class SlotChromeClient : WebChromeClient() {
+    private inner class SlotChromeClient(private val slotId: String) : WebChromeClient() {
+        override fun onProgressChanged(view: WebView, newProgress: Int) {
+            if (slotId == activeSlotId && ::progressBar.isInitialized) {
+                progressBar.progress = newProgress
+                progressBar.visibility =
+                    if (newProgress in 1..99) View.VISIBLE else View.GONE
+            }
+        }
+
         override fun onShowFileChooser(
             webView: WebView,
             filePathCallback: ValueCallback<Array<Uri>>,
@@ -548,7 +643,12 @@ class MainActivity : Activity() {
             .setTitle("Tambah slot")
             .setView(input)
             .setPositiveButton("Tambah") { _, _ ->
-                val name = input.text.toString().trim().ifBlank { "Slot ${slots.size + 1}" }
+                val name = input.text.toString().trim().take(24)
+                    .ifBlank { "Slot ${slots.size + 1}" }
+                if (slots.any { it.name.equals(name, ignoreCase = true) }) {
+                    toast("Nama slot \"$name\" sudah dipakai. Pakai nama lain.")
+                    return@setPositiveButton
+                }
                 val color = SlotColors.choices[slots.size % SlotColors.choices.size].first
                 val slot = store.newSlot(name, color)
                 slots.add(slot)
@@ -590,8 +690,12 @@ class MainActivity : Activity() {
             .setTitle("Ganti nama slot")
             .setView(input)
             .setPositiveButton("Simpan") { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isNotBlank()) {
+                val name = input.text.toString().trim().take(24)
+                if (name.isNotBlank() &&
+                    slots.any { it.id != slot.id && it.name.equals(name, ignoreCase = true) }
+                ) {
+                    toast("Nama slot \"$name\" sudah dipakai. Pakai nama lain.")
+                } else if (name.isNotBlank()) {
                     slot.name = name
                     store.save(slots)
                     rebuildTabs()
@@ -617,8 +721,13 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Hapus data ${slot.name}?")
             .setMessage(
-                "Cookie dan storage slot ini saja yang dihapus. " +
-                    "Slot ini akan logout; slot lain tidak terpengaruh."
+                if (multiProfileSupported) {
+                    "Cookie dan storage slot ini saja yang dihapus. " +
+                        "Slot ini akan logout; slot lain tidak terpengaruh."
+                } else {
+                    "HP ini tidak mendukung sesi terpisah: menghapus data akan " +
+                        "me-logout SEMUA slot sekaligus."
+                }
             )
             .setPositiveButton("Hapus data") { _, _ -> clearSlotData(slot) }
             .setNegativeButton("Batal", null)
@@ -659,6 +768,17 @@ class MainActivity : Activity() {
     }
 
     private fun deleteSlot(slot: Slot) {
+        // Bersihkan cookie/storage slot ini dulu supaya sesi tidak tertinggal yatim.
+        if (multiProfileSupported) {
+            ProfileStore.getInstance().getProfile(slot.profileName)?.let { profile ->
+                profile.cookieManager.removeAllCookies(null)
+                profile.cookieManager.flush()
+                profile.webStorage.deleteAllData()
+                profile.geolocationPermissions.clearAll()
+            }
+        }
+        slotErrors.remove(slot.id)
+        loadingSlots.remove(slot.id)
         val wasActive = slot.id == activeSlotId
         webViews.remove(slot.id)?.let { webView ->
             container.removeView(webView)
@@ -720,7 +840,7 @@ class MainActivity : Activity() {
                 isAllCaps = false
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setTextColor(parseColorSafe(slot.colorHex))
-                setBackgroundColor(Color.parseColor("#262626"))
+                background = roundedBg(Color.parseColor("#262626"))
                 setOnClickListener { showSlotActions(slot) }
             })
         }
@@ -728,7 +848,7 @@ class MainActivity : Activity() {
             text = "+ Tambah slot"
             isAllCaps = false
             setTextColor(Color.parseColor("#FFD60A"))
-            setBackgroundColor(Color.parseColor("#262626"))
+            background = roundedBg(Color.parseColor("#262626"))
             setOnClickListener { showAddSlot() }
         })
 
@@ -750,7 +870,7 @@ class MainActivity : Activity() {
             text = "Simpan token KontenHub"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#262626"))
+            background = roundedBg(Color.parseColor("#262626"))
             setOnClickListener {
                 store.kontenhubToken = tokenInput.text.toString()
                 tokenInput.setText("")
@@ -773,7 +893,7 @@ class MainActivity : Activity() {
             text = "Terapkan proxy global"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#262626"))
+            background = roundedBg(Color.parseColor("#262626"))
             setOnClickListener {
                 store.proxyHostPort = proxyInput.text.toString()
                 applyProxy(store.proxyHostPort, silent = false)
@@ -783,14 +903,14 @@ class MainActivity : Activity() {
             text = "Cek IP publik"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#262626"))
+            background = roundedBg(Color.parseColor("#262626"))
             setOnClickListener { checkIp() }
         })
         layout.addView(Button(this).apply {
             text = "Cek update (GitHub Release)"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#262626"))
+            background = roundedBg(Color.parseColor("#262626"))
             setOnClickListener { checkUpdate() }
         })
 
@@ -1117,7 +1237,7 @@ class MainActivity : Activity() {
                     text = name
                     isAllCaps = false
                     setTextColor(Color.WHITE)
-                    setBackgroundColor(Color.parseColor("#262626"))
+                    background = roundedBg(Color.parseColor("#262626"))
                     setOnClickListener {
                         slots.forEachIndexed { i, slot -> checks[i].isChecked = slot.id in ids }
                         toast("Ruangan $name dipakai")
@@ -1603,7 +1723,7 @@ class MainActivity : Activity() {
             text = "Ambil balasan terakhir slot sumber"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#262626"))
+            background = roundedBg(Color.parseColor("#262626"))
             setOnClickListener {
                 val source = slots[sourceSpinner.selectedItemPosition]
                 readLastReply(source) { reply ->
