@@ -1,5 +1,7 @@
 # MetaMuse
 
+> Nama tampil baru sejak v3.0 (sebelumnya Musenatix). Nama repo tetap `musenatix`; `applicationId` tetap `id.moodbyte.slotproof` supaya update menimpa instalasi lama dan sesi slot tidak hilang.
+
 ![MetaMuse](musenatix.jpg)
 
 Semua akun Muse dalam satu tempat.
