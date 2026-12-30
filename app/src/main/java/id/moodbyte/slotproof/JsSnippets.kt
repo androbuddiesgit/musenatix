@@ -232,4 +232,128 @@ object JsSnippets {
           }
         })()
     """.trimIndent()
+
+    /**
+     * Kartu izin yang terlihat: teks kartu + label tombol setujunya.
+     * HANYA membaca; keputusan klik ada di Kotlin (kategori + pagar keras).
+     * Hasil JSON: {"cards":[{"text":"...","button":"..."}]}
+     */
+    fun approvalCards(): String = """
+        (function(){
+          try {
+            $VISIBLE_FN
+            var words = ['approve','setujui','izinkan','allow','accept','terima','konfirmasi','confirm'];
+            var denyWords = ['deny','tolak','reject','decline','batal'];
+            var cards = [];
+            var btns = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"]'))
+              .filter(__vis);
+            for(var i=0;i<btns.length && cards.length<10;i++){
+              var label = ((btns[i].getAttribute('aria-label') || '') + ' ' +
+                           (btns[i].innerText || '')).trim().replace(/\s+/g,' ');
+              var low = label.toLowerCase();
+              if(!label) continue;
+              if(denyWords.some(function(w){ return low.indexOf(w) !== -1; })) continue;
+              if(!words.some(function(w){ return low.indexOf(w) !== -1; })) continue;
+              // Naik ke kontainer kartu: leluhur terdekat dengan teks cukup tapi tidak raksasa.
+              var card = btns[i], cardText = label;
+              var el = btns[i].parentElement;
+              for(var depth=0; el && depth<7; depth++){
+                var t = (el.innerText || '').trim().replace(/\s+/g,' ');
+                if(t.length >= 30 && t.length <= 2500){ card = el; cardText = t; }
+                if(t.length > 2500) break;
+                el = el.parentElement;
+              }
+              cards.push({text: cardText.slice(0, 1200), button: label.slice(0, 60)});
+            }
+            return JSON.stringify({cards:cards});
+          } catch(e) {
+            return JSON.stringify({cards:[], error:String(e)});
+          }
+        })()
+    """.trimIndent()
+
+    /**
+     * Klik tombol setujui pada kartu yang teksnya mengandung needle.
+     * Dipanggil Kotlin HANYA setelah kategori diizinkan user dan pagar keras lolos.
+     */
+    fun clickApproval(needle: String): String {
+        val quoted = JSONObject.quote(needle.take(160))
+        return """
+        (function(){
+          try {
+            $VISIBLE_FN
+            var needle = $quoted;
+            var words = ['approve','setujui','izinkan','allow','accept','terima','konfirmasi','confirm'];
+            var denyWords = ['deny','tolak','reject','decline','batal'];
+            var btns = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"]'))
+              .filter(__vis);
+            for(var i=0;i<btns.length;i++){
+              var label = ((btns[i].getAttribute('aria-label') || '') + ' ' +
+                           (btns[i].innerText || '')).trim().replace(/\s+/g,' ');
+              var low = label.toLowerCase();
+              if(!label) continue;
+              if(denyWords.some(function(w){ return low.indexOf(w) !== -1; })) continue;
+              if(!words.some(function(w){ return low.indexOf(w) !== -1; })) continue;
+              var el = btns[i].parentElement, matched = false;
+              for(var depth=0; el && depth<7; depth++){
+                var t = (el.innerText || '').trim().replace(/\s+/g,' ');
+                if(t.length <= 2500 && t.indexOf(needle) !== -1){ matched = true; break; }
+                if(t.length > 2500) break;
+                el = el.parentElement;
+              }
+              if(matched || label.indexOf(needle) !== -1){
+                btns[i].click();
+                return JSON.stringify({ok:true, button:label.slice(0,60)});
+              }
+            }
+            return JSON.stringify({ok:false, error:'kartu tidak ditemukan lagi'});
+          } catch(e) {
+            return JSON.stringify({ok:false, error:String(e)});
+          }
+        })()
+        """.trimIndent()
+    }
+
+    /**
+     * Unduh blob:/data: dari dalam halaman (kredensial sesi slot ikut) lalu kirim
+     * base64 berpotong ke bridge native MusenatixDownload. Batas 64 MB.
+     */
+    fun fetchBlobToBridge(url: String, fileName: String): String {
+        val quotedUrl = JSONObject.quote(url)
+        val quotedName = JSONObject.quote(fileName)
+        return """
+        (function(){
+          var url = $quotedUrl;
+          var name = $quotedName;
+          var bridge = window.MusenatixDownload;
+          if(!bridge){ return 'no-bridge'; }
+          fetch(url, {credentials:'include'}).then(function(resp){
+            if(!resp.ok) throw new Error('HTTP ' + resp.status);
+            return resp.blob();
+          }).then(function(blob){
+            if(blob.size > 64*1024*1024){
+              bridge.fail(name, 'File blob ' + Math.round(blob.size/1048576) + ' MB melebihi batas 64 MB');
+              return null;
+            }
+            return blob.arrayBuffer().then(function(buf){
+              var bytes = new Uint8Array(buf);
+              bridge.start(name, blob.type || '', bytes.length);
+              var CHUNK = 262144;
+              for(var off=0; off<bytes.length; off+=CHUNK){
+                var slice = bytes.subarray(off, Math.min(off+CHUNK, bytes.length));
+                var bin = '';
+                for(var i=0;i<slice.length;i+=8192){
+                  bin += String.fromCharCode.apply(null, slice.subarray(i, Math.min(i+8192, slice.length)));
+                }
+                bridge.chunk(name, btoa(bin));
+              }
+              bridge.finish(name);
+            });
+          }).catch(function(e){
+            try { bridge.fail(name, String(e)); } catch(_e) {}
+          });
+          return 'started';
+        })()
+        """.trimIndent()
+    }
 }

@@ -26,11 +26,45 @@ object SlotColors {
     )
 }
 
+/** Kategori Auto Approve yang BOLEH diaktifkan user. Kategori tidak jelas tidak ada di sini. */
+object AutoApproveCategories {
+    val all = listOf(
+        "read_file" to ("Baca file" to "Read file"),
+        "write_file" to ("Tulis / edit file" to "Write / edit file"),
+        "command" to ("Jalankan perintah" to "Run command"),
+        "network" to ("Jaringan / browser" to "Network / browser"),
+        "send_message" to ("Kirim pesan" to "Send message")
+    )
+    fun label(key: String, english: Boolean): String {
+        val pair = all.firstOrNull { it.first == key }?.second ?: return key
+        return if (english) pair.second else pair.first
+    }
+}
+
+data class DownloadEntry(
+    val id: String,
+    val timeMs: Long,
+    val slotName: String,
+    val fileName: String,
+    var status: String,
+    var reason: String,
+    val url: String
+)
+
+data class AutoApproveEntry(
+    val timeMs: Long,
+    val slotName: String,
+    val category: String,
+    val summary: String
+)
+
 /**
- * Penyimpanan slot persisten di SharedPreferences (JSON).
+ * Penyimpanan persisten di SharedPreferences (JSON): slot, preferensi UI,
+ * log unduhan, log auto-approve, aktivitas 7 hari, statistik, ruangan, token, proxy.
  * profileName tidak pernah berubah walau nama slot diganti, supaya sesi login awet.
- * Default awal memakai profile "slot1"/"slot2" dari APK bukti agar sesi yang
- * sudah login di sana tidak hilang saat update.
+ * Default awal memakai profile "slot1"/"slot2"/"slot3" dari APK bukti agar sesi yang
+ * sudah login di sana tidak hilang saat update. Nama default slot pertama "Syn"
+ * hanya untuk instalasi baru; slot user yang sudah ada tidak pernah diganti namanya.
  */
 class SlotStore(context: Context) {
     private val prefs = context.getSharedPreferences("musenatix_slots", Context.MODE_PRIVATE)
@@ -38,11 +72,7 @@ class SlotStore(context: Context) {
     fun load(): MutableList<Slot> {
         val raw = prefs.getString(KEY_SLOTS, null)
         if (raw.isNullOrBlank()) {
-            val defaults = mutableListOf(
-                Slot(UUID.randomUUID().toString(), "Jkowi", "#FFD60A", "slot1"),
-                Slot(UUID.randomUUID().toString(), "Vigay", "#4CC9F0", "slot2"),
-                Slot(UUID.randomUUID().toString(), "Teddai", "#80ED99", "slot3")
-            )
+            val defaults = defaultSlots()
             save(defaults)
             return defaults
         }
@@ -61,22 +91,23 @@ class SlotStore(context: Context) {
                 )
             }
         } catch (e: Exception) {
-            // Data rusak: mulai dari default, jangan crash.
-            return loadDefaultsAfterCorruption()
+            val defaults = defaultSlots()
+            save(defaults)
+            return defaults
         }
-        if (result.isEmpty()) return loadDefaultsAfterCorruption()
+        if (result.isEmpty()) {
+            val defaults = defaultSlots()
+            save(defaults)
+            return defaults
+        }
         return result
     }
 
-    private fun loadDefaultsAfterCorruption(): MutableList<Slot> {
-        val defaults = mutableListOf(
-            Slot(UUID.randomUUID().toString(), "Jkowi", "#FFD60A", "slot1"),
-            Slot(UUID.randomUUID().toString(), "Vigay", "#4CC9F0", "slot2"),
-            Slot(UUID.randomUUID().toString(), "Teddai", "#80ED99", "slot3")
-        )
-        save(defaults)
-        return defaults
-    }
+    private fun defaultSlots(): MutableList<Slot> = mutableListOf(
+        Slot(UUID.randomUUID().toString(), "Syn", "#FFD60A", "slot1"),
+        Slot(UUID.randomUUID().toString(), "Vigay", "#4CC9F0", "slot2"),
+        Slot(UUID.randomUUID().toString(), "Teddai", "#80ED99", "slot3")
+    )
 
     fun save(slots: List<Slot>) {
         val arr = JSONArray()
@@ -105,7 +136,171 @@ class SlotStore(context: Context) {
         get() = prefs.getString(KEY_ACTIVE, null)
         set(value) = prefs.edit().putString(KEY_ACTIVE, value).apply()
 
-    // ---------- v2-v4: statistik, ruangan, token, proxy ----------
+    // ---------- Preferensi UI v3 ----------
+
+    var language: String
+        get() = prefs.getString(KEY_LANGUAGE, "id") ?: "id"
+        set(value) = prefs.edit().putString(KEY_LANGUAGE, value).apply()
+
+    var gridMode: Boolean
+        get() = prefs.getBoolean(KEY_GRID, true)
+        set(value) = prefs.edit().putBoolean(KEY_GRID, value).apply()
+
+    var wallpaper: String
+        get() = prefs.getString(KEY_WALLPAPER, "aurora") ?: "aurora"
+        set(value) = prefs.edit().putString(KEY_WALLPAPER, value).apply()
+
+    var themeName: String
+        get() = prefs.getString(KEY_THEME, "aurora") ?: "aurora"
+        set(value) = prefs.edit().putString(KEY_THEME, value).apply()
+
+    var darkMode: Boolean
+        get() = prefs.getBoolean(KEY_DARK, true)
+        set(value) = prefs.edit().putBoolean(KEY_DARK, value).apply()
+
+    var notifySlotDone: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFY_DONE, true)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_DONE, value).apply()
+
+    var totalOpened: Int
+        get() = prefs.getInt(KEY_TOTAL_OPENED, 0)
+        set(value) = prefs.edit().putInt(KEY_TOTAL_OPENED, value).apply()
+
+    // ---------- Aktivitas 7 hari ----------
+
+    fun recordActivity() {
+        val now = System.currentTimeMillis()
+        val cutoff = now - 8L * 24 * 60 * 60 * 1000
+        val kept = activityTimestamps().filter { it >= cutoff } + now
+        val trimmed = kept.takeLast(2000)
+        val arr = JSONArray()
+        trimmed.forEach { arr.put(it) }
+        prefs.edit().putString(KEY_ACTIVITY, arr.toString()).apply()
+    }
+
+    fun activityTimestamps(): List<Long> {
+        val raw = prefs.getString(KEY_ACTIVITY, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            List(arr.length()) { arr.getLong(it) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    // ---------- Log unduhan ----------
+
+    fun downloadLog(): MutableList<DownloadEntry> {
+        val raw = prefs.getString(KEY_DOWNLOAD_LOG, null) ?: return mutableListOf()
+        val result = mutableListOf<DownloadEntry>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                result.add(
+                    DownloadEntry(
+                        id = o.optString("id"),
+                        timeMs = o.optLong("time"),
+                        slotName = o.optString("slot"),
+                        fileName = o.optString("file"),
+                        status = o.optString("status"),
+                        reason = o.optString("reason"),
+                        url = o.optString("url")
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            return mutableListOf()
+        }
+        return result
+    }
+
+    fun saveDownloadLog(entries: List<DownloadEntry>) {
+        val arr = JSONArray()
+        entries.takeLast(100).forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("id", e.id).put("time", e.timeMs).put("slot", e.slotName)
+                    .put("file", e.fileName).put("status", e.status)
+                    .put("reason", e.reason).put("url", e.url)
+            )
+        }
+        prefs.edit().putString(KEY_DOWNLOAD_LOG, arr.toString()).apply()
+    }
+
+    fun addDownloadEntry(entry: DownloadEntry) {
+        val list = downloadLog()
+        list.add(entry)
+        saveDownloadLog(list)
+    }
+
+    fun updateDownloadEntry(id: String, status: String, reason: String) {
+        val list = downloadLog()
+        list.firstOrNull { it.id == id }?.let {
+            it.status = status
+            it.reason = reason
+        }
+        saveDownloadLog(list)
+    }
+
+    // ---------- Auto Approve (default semua MATI) ----------
+
+    fun autoApproveEnabled(slotId: String, category: String): Boolean =
+        prefs.getBoolean(KEY_AA_PREFIX + slotId + "_" + category, false)
+
+    fun setAutoApprove(slotId: String, category: String, enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AA_PREFIX + slotId + "_" + category, enabled).apply()
+    }
+
+    fun anyAutoApproveEnabled(slotId: String): Boolean =
+        AutoApproveCategories.all.any { autoApproveEnabled(slotId, it.first) }
+
+    fun disableAllAutoApprove(slotIds: List<String>) {
+        val editor = prefs.edit()
+        slotIds.forEach { slotId ->
+            AutoApproveCategories.all.forEach { (cat, _) ->
+                editor.putBoolean(KEY_AA_PREFIX + slotId + "_" + cat, false)
+            }
+        }
+        editor.apply()
+    }
+
+    fun autoApproveLog(): List<AutoApproveEntry> {
+        val raw = prefs.getString(KEY_AA_LOG, null) ?: return emptyList()
+        val result = mutableListOf<AutoApproveEntry>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                result.add(
+                    AutoApproveEntry(
+                        timeMs = o.optLong("time"),
+                        slotName = o.optString("slot"),
+                        category = o.optString("cat"),
+                        summary = o.optString("summary")
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            return emptyList()
+        }
+        return result
+    }
+
+    fun addAutoApproveLog(entry: AutoApproveEntry) {
+        val list = autoApproveLog().toMutableList()
+        list.add(entry)
+        val arr = JSONArray()
+        list.takeLast(200).forEach { e ->
+            arr.put(
+                JSONObject().put("time", e.timeMs).put("slot", e.slotName)
+                    .put("cat", e.category).put("summary", e.summary)
+            )
+        }
+        prefs.edit().putString(KEY_AA_LOG, arr.toString()).apply()
+    }
+
+    // ---------- Statistik, ruangan, token, proxy ----------
 
     var broadcastCount: Int
         get() = prefs.getInt(KEY_STAT_BROADCAST, 0)
@@ -121,17 +316,14 @@ class SlotStore(context: Context) {
         prefs.edit().putInt(KEY_STAT_SENT_PREFIX + slotId, sentCount(slotId) + 1).apply()
     }
 
-    /** Token KontenHub (read-only). Disimpan lokal, tidak pernah ditampilkan utuh lagi di UI. */
     var kontenhubToken: String
         get() = prefs.getString(KEY_KONTENHUB_TOKEN, "") ?: ""
         set(value) = prefs.edit().putString(KEY_KONTENHUB_TOKEN, value.trim()).apply()
 
-    /** Proxy global WebView "host:port", kosong = mati. Bukan per slot (API AndroidX global). */
     var proxyHostPort: String
         get() = prefs.getString(KEY_PROXY, "") ?: ""
         set(value) = prefs.edit().putString(KEY_PROXY, value.trim()).apply()
 
-    /** Ruangan divisi: nama -> daftar slotId. */
     fun loadRooms(): MutableMap<String, List<String>> {
         val raw = prefs.getString(KEY_ROOMS, null) ?: return mutableMapOf()
         val result = mutableMapOf<String, List<String>>()
@@ -171,5 +363,16 @@ class SlotStore(context: Context) {
         private const val KEY_KONTENHUB_TOKEN = "kontenhub_token"
         private const val KEY_PROXY = "proxy_host_port"
         private const val KEY_ROOMS = "rooms_json"
+        private const val KEY_LANGUAGE = "ui_language"
+        private const val KEY_GRID = "ui_grid_mode"
+        private const val KEY_WALLPAPER = "ui_wallpaper"
+        private const val KEY_THEME = "ui_theme"
+        private const val KEY_DARK = "ui_dark_mode"
+        private const val KEY_NOTIFY_DONE = "notify_slot_done"
+        private const val KEY_TOTAL_OPENED = "total_opened"
+        private const val KEY_ACTIVITY = "activity_timestamps"
+        private const val KEY_DOWNLOAD_LOG = "download_log"
+        private const val KEY_AA_PREFIX = "auto_approve_"
+        private const val KEY_AA_LOG = "auto_approve_log"
     }
 }

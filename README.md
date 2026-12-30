@@ -39,6 +39,117 @@ Fitur berikut terkunci di Musenatix Free dan ada di versi Pro:
 - VPN dan Cek IP
 - Update langsung dari aplikasi
 
+## v3.0 (31 Des 2026)
+
+Upgrade dari referensi Musenatix Free v1.1.4 + perbaikan bug browser/unduhan:
+
+- **Dashboard Akun**: header MUSENATIX, tombol Broadcast + Muse Talk,
+  kartu akun grid/list (pengaturan), kartu Tambahkan Akun, titik status,
+  indikator tab hangat. Ketuk kartu membuka slot, tahan untuk kelola.
+- **Navigasi bawah**: Akun, Monitor, Sesi, Pengaturan. Halaman slot punya
+  tombol kembali, tab slot, reload, dan bar alamat (URL saat ini, salin link,
+  buka eksternal, home).
+- **Monitor**: ringkasan sesi (profil, tab hangat, total dibuka), grafik
+  aktivitas 7 hari dari event lokal, toggle notifikasi slot selesai,
+  log unduhan, statistik lokal, dan Mode Auto Approve.
+- **Sesi**: daftar tab hangat di RAM (tutup tab tanpa menghapus cookie),
+  profil cookie tersimpan per slot, hapus data per slot.
+- **Pengaturan**: bahasa Indonesia/English, grid/list, wallpaper gradien
+  (Aurora, Fajar Tenang, Sirkuit Neon, Sutra, Bulan, Kota Malam, Prisma,
+  Obsidian, Smooth), tema Smooth/Aurora/Obsidian + cerah/gelap, jaga slot
+  tetap hidup, pembebasan optimasi baterai + status, proxy per slot,
+  status VPN + cek IP publik, token KontenHub, cek update GitHub Release
+  dengan unduh asset APK langsung bila ada, tentang/versi.
+- **Log unduhan** persisten: waktu, slot, nama file, status, sebab gagal,
+  URL. Ketuk entri untuk salin link langsung, buka eksternal, atau coba lagi
+  (http/https).
+- Fitur lama tetap: isolasi sesi per slot, broadcast, Muse Talk
+  (diskusi, mention, ruangan divisi, polling), daftar approval,
+  stok KontenHub read-only, transfer teks/skill, keep-alive.
+
+### Perbaikan bug browser & unduhan
+
+Kasus: slot (mis. Teddai) membuka browser/link dan user tidak bisa
+mengaksesnya, unduhan file gagal dan harus pakai direct link. Penyebab lama
+dan perbaikannya:
+
+1. `shouldOverrideUrlLoading` melempar semua host non-internal ke browser
+   sistem, sesi login slot hilang. **Sekarang http/https selalu tetap di
+   dalam slot asal**; buka eksternal hanya lewat bar alamat atau tekan lama.
+2. Tidak ada `onCreateWindow`, popup `target=_blank`/`window.open` hilang.
+   **Sekarang popup diarahkan masuk ke slot asal yang sama.**
+3. Unduhan memakai cookie slot *aktif*, bukan slot asal, tanpa Referer.
+   **Sekarang pengunduh internal memakai cookie profile slot asal +
+   User-Agent + Referer**, mengikuti redirect dengan cookie diperbarui.
+4. `blob:`/`data:` gagal total di DownloadManager. **Sekarang diambil dari
+   dalam halaman (kredensial sesi ikut) lewat bridge JS**, base64 berpotong,
+   batas 64 MB, kegagalan tercatat jujur di log.
+5. Hasil unduhan ke `Download/Musenatix` via MediaStore (Android 10+),
+   fallback folder publik + media scan (Android 9 ke bawah), dengan
+   notifikasi progres/selesai dan log persisten.
+6. Tekan lama link: buka di slot, salin link, buka eksternal, unduh.
+   File chooser upload tetap bekerja.
+
+### Mode Auto Approve
+
+Diperbolehkan user 31 Des 2026. Toggle per kategori **dan** per slot:
+baca file, tulis/edit file, jalankan perintah, jaringan/browser, kirim pesan.
+**Default semua mati.**
+
+Pagar keras yang **tidak bisa diaktifkan**: kartu izin yang mengandung kata
+pembayaran, hapus data, password, OTP (dan kata terkait: checkout, transfer
+dana, kode verifikasi, dll) tidak pernah disetujui otomatis. Kategori yang
+tidak jelas juga tidak pernah disetujui otomatis. Setiap auto-approve
+tercatat di log lokal (waktu, slot, kategori, ringkasan kartu) dan ada tombol
+Matikan Semua di Monitor.
+
+Klasifikasi kategori dari teks kartu bersifat heuristik DOM muse.ai; kalau
+Meta mengubah UI, deteksi bisa meleset — pagar keras dan default mati adalah
+pengaman utamanya. Tetap tanpa auto-login dan tanpa simpan password.
+
+### Proxy per slot (jujur teknis)
+
+Konfigurasi proxy disimpan per slot agen: host, port, tipe HTTP/SOCKS5,
+username/password opsional (password terenkripsi AES-GCM AndroidKeyStore),
+toggle aktif, preset/import daftar proxy user (paste banyak baris:
+`host:port`, `host:port:user:pass`, `socks5://user:pass@host:port`),
+tombol tes per slot (IP keluar + latensi dari kode native), status
+sehat/gagal terakhir.
+
+**Batasan jujur:** AndroidX `ProxyController` itu **global** untuk semua
+WebView; tidak ada API proxy per WebView/profile. Jadi konfigurasi tiap slot
+diterapkan sebagai **proxy global aktif mengikuti slot yang sedang dibuka**,
+bukan per-slot simultan. Slot latar (broadcast/diskusi) ikut proxy slot aktif
+saat itu. Ini diberi label persis begitu di UI.
+
+Tidak ada daftar proxy publik bawaan: mengarahkan sesi login Muse lewat
+server orang asing tidak aman dan cepat mati. Isi/import proxy milik sendiri,
+tes dulu sebelum dipakai. Catatan: WebView tidak mendukung
+username/password proxy, jadi proxy berpassword mungkin gagal di WebView
+walau tes native lolos; proxy whitelist IP paling aman.
+
+### Smooth & mobile friendly
+
+Target sentuh minimal 48dp, layout responsif portrait/landscape dan layar
+kecil (grid 2 kolom muat di 360dp, teks ellipsize, tanpa overflow horizontal),
+navigasi bawah mudah dijangkau jempol, transisi halaman fade ringan,
+polling monitor 5 detik hanya untuk slot hangat dan berhenti saat aplikasi
+di-pause, scan Auto Approve hanya untuk slot yang kategorinya aktif,
+WebView slot non-aktif GONE (tidak dirender, tidak reload saat pindah tab,
+JS tetap hidup), indikator loading + banner error per slot, keyboard tidak
+menutupi composer (inset IME), dialog bisa scroll, kontras tema terang/gelap
+dijaga lewat palet.
+
+## Batasan jujur
+
+- Pembungkus muse.ai, bukan Muse baru. Fitur yang menyentuh DOM
+  (broadcast, diskusi, monitor, auto-approve) bisa rusak kalau Meta mengubah UI.
+- HP tanpa `MULTI_PROFILE` tidak menjamin isolasi sesi; aplikasi memberi
+  peringatan besar di dashboard.
+- Banyak WebView hangat memakai RAM/baterai; tutup tab RAM di halaman Sesi
+  bila perlu, cookie tetap tersimpan.
+- Update dari Release hanya mengunduh APK; instal tetap manual oleh user.
+
 ## Unduh
 
 Unduh APK terbaru dari halaman Releases repo ini, lalu pasang di Android. Android mungkin meminta izin memasang aplikasi dari sumber ini, izinkan untuk melanjutkan.
