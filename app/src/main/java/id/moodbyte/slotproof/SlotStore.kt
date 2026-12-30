@@ -51,6 +51,14 @@ data class DownloadEntry(
     val url: String
 )
 
+data class SkillTransferEntry(
+    val timeMs: Long,
+    val fileName: String,
+    val fromSlot: String,
+    val toSlot: String,
+    val status: String
+)
+
 data class AutoApproveEntry(
     val timeMs: Long,
     val slotName: String,
@@ -168,7 +176,7 @@ class SlotStore(context: Context) {
 
     // ---------- Aktivitas 7 hari ----------
 
-    fun recordActivity() {
+    @Synchronized fun recordActivity() {
         val now = System.currentTimeMillis()
         val cutoff = now - 8L * 24 * 60 * 60 * 1000
         val kept = activityTimestamps().filter { it >= cutoff } + now
@@ -228,13 +236,13 @@ class SlotStore(context: Context) {
         prefs.edit().putString(KEY_DOWNLOAD_LOG, arr.toString()).apply()
     }
 
-    fun addDownloadEntry(entry: DownloadEntry) {
+    @Synchronized fun addDownloadEntry(entry: DownloadEntry) {
         val list = downloadLog()
         list.add(entry)
         saveDownloadLog(list)
     }
 
-    fun updateDownloadEntry(id: String, status: String, reason: String) {
+    @Synchronized fun updateDownloadEntry(id: String, status: String, reason: String) {
         val list = downloadLog()
         list.firstOrNull { it.id == id }?.let {
             it.status = status
@@ -287,7 +295,7 @@ class SlotStore(context: Context) {
         return result
     }
 
-    fun addAutoApproveLog(entry: AutoApproveEntry) {
+    @Synchronized fun addAutoApproveLog(entry: AutoApproveEntry) {
         val list = autoApproveLog().toMutableList()
         list.add(entry)
         val arr = JSONArray()
@@ -312,7 +320,7 @@ class SlotStore(context: Context) {
 
     fun sentCount(slotId: String): Int = prefs.getInt(KEY_STAT_SENT_PREFIX + slotId, 0)
 
-    fun incrementSent(slotId: String) {
+    @Synchronized fun incrementSent(slotId: String) {
         prefs.edit().putInt(KEY_STAT_SENT_PREFIX + slotId, sentCount(slotId) + 1).apply()
     }
 
@@ -353,6 +361,52 @@ class SlotStore(context: Context) {
         prefs.edit().putString(KEY_ROOMS, obj.toString()).apply()
     }
 
+    // ---------- Statistik tim, registry skill, hemat RAM ----------
+
+    var pollingCount: Int
+        get() = prefs.getInt(KEY_STAT_POLLING, 0)
+        set(value) = prefs.edit().putInt(KEY_STAT_POLLING, value).apply()
+
+    /** 0 = tanpa batas tab hangat. */
+    var maxWarmTabs: Int
+        get() = prefs.getInt(KEY_MAX_WARM, 0)
+        set(value) = prefs.edit().putInt(KEY_MAX_WARM, value).apply()
+
+    fun lastActiveMs(slotId: String): Long = prefs.getLong(KEY_LAST_ACTIVE_PREFIX + slotId, 0)
+
+    fun markActive(slotId: String) {
+        prefs.edit().putLong(KEY_LAST_ACTIVE_PREFIX + slotId, System.currentTimeMillis()).apply()
+    }
+
+    fun skillTransfers(): List<SkillTransferEntry> {
+        val raw = prefs.getString(KEY_SKILL_REGISTRY, null) ?: return emptyList()
+        val result = mutableListOf<SkillTransferEntry>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                result.add(SkillTransferEntry(
+                    o.optLong("time"), o.optString("file"),
+                    o.optString("from"), o.optString("to"), o.optString("status")
+                ))
+            }
+        } catch (e: Exception) {
+            return emptyList()
+        }
+        return result
+    }
+
+    @Synchronized fun addSkillTransfer(entry: SkillTransferEntry) {
+        val list = skillTransfers().toMutableList()
+        list.add(entry)
+        val arr = JSONArray()
+        list.takeLast(100).forEach { e ->
+            arr.put(JSONObject().put("time", e.timeMs).put("file", e.fileName)
+                .put("from", e.fromSlot).put("to", e.toSlot).put("status", e.status))
+        }
+        prefs.edit().putString(KEY_SKILL_REGISTRY, arr.toString()).apply()
+    }
+
     companion object {
         private const val KEY_SLOTS = "slots_json"
         private const val KEY_KEEP_ALIVE = "keep_alive"
@@ -374,5 +428,9 @@ class SlotStore(context: Context) {
         private const val KEY_DOWNLOAD_LOG = "download_log"
         private const val KEY_AA_PREFIX = "auto_approve_"
         private const val KEY_AA_LOG = "auto_approve_log"
+        private const val KEY_STAT_POLLING = "stat_polling"
+        private const val KEY_MAX_WARM = "max_warm_tabs"
+        private const val KEY_LAST_ACTIVE_PREFIX = "last_active_"
+        private const val KEY_SKILL_REGISTRY = "skill_registry"
     }
 }

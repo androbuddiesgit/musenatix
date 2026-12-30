@@ -15,7 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Pengunduh internal Musenatix v3.
+ * Pengunduh internal MetaMuse v3.
  *
  * Kenapa bukan DownloadManager: DownloadManager tidak membawa sesi login slot
  * dengan benar (cookie slot salah, tanpa Referer) dan blob:/data: gagal total.
@@ -23,7 +23,7 @@ import java.net.URL
  * slot ASAL unduhan + User-Agent WebView + Referer halaman asal, mengikuti
  * redirect manual supaya cookie diperbarui per URL tujuan.
  *
- * Hasil disimpan ke Downloads/Musenatix lewat MediaStore (Android 10+),
+ * Hasil disimpan ke Downloads/MetaMuse lewat MediaStore (Android 10+),
  * fallback file publik lama + media scan untuk Android 9 ke bawah.
  */
 object Downloads {
@@ -83,7 +83,7 @@ object Downloads {
         }
     }
 
-    /** Simpan byte hasil bridge blob:/data: ke Downloads/Musenatix. Thread latar. */
+    /** Simpan byte hasil bridge blob:/data: ke Downloads/MetaMuse. Thread latar. */
     fun saveBytes(context: Context, fileName: String, mimeType: String?, bytes: ByteArray): Saved {
         return saveStream(context, fileName, mimeType, bytes.inputStream(), bytes.size.toLong()) { _, _ -> }
     }
@@ -118,7 +118,7 @@ object Downloads {
             if (!mimeType.isNullOrBlank()) put(MediaStore.Downloads.MIME_TYPE, mimeType)
             put(
                 MediaStore.Downloads.RELATIVE_PATH,
-                Environment.DIRECTORY_DOWNLOADS + "/Musenatix"
+                Environment.DIRECTORY_DOWNLOADS + "/MetaMuse"
             )
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
@@ -130,7 +130,7 @@ object Downloads {
             out.use { copyWithProgress(input, it, total, onProgress) }
             val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
             resolver.update(uri, done, null, null)
-            return Saved(uri, "Download/Musenatix/$fileName")
+            return Saved(uri, "Download/MetaMuse/$fileName")
         } catch (e: Exception) {
             try { resolver.delete(uri, null, null) } catch (_: Exception) { }
             throw if (e is DownloadException) e
@@ -148,10 +148,10 @@ object Downloads {
         @Suppress("DEPRECATION")
         val dir = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "Musenatix"
+            "MetaMuse"
         )
         if (!dir.exists() && !dir.mkdirs()) {
-            throw DownloadException("Folder Download/Musenatix tidak bisa dibuat")
+            throw DownloadException("Folder Download/MetaMuse tidak bisa dibuat")
         }
         var target = File(dir, fileName)
         var counter = 1
@@ -172,7 +172,7 @@ object Downloads {
             throw DownloadException(e.message ?: "Gagal menyimpan file")
         }
         MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null)
-        return Saved(Uri.fromFile(target), "Download/Musenatix/${target.name}")
+        return Saved(Uri.fromFile(target), "Download/MetaMuse/${target.name}")
     }
 
     private fun copyWithProgress(

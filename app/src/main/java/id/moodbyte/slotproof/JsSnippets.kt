@@ -316,7 +316,7 @@ object JsSnippets {
 
     /**
      * Unduh blob:/data: dari dalam halaman (kredensial sesi slot ikut) lalu kirim
-     * base64 berpotong ke bridge native MusenatixDownload. Batas 64 MB.
+     * base64 berpotong ke bridge native MetaMuseDownload. Batas 64 MB.
      */
     fun fetchBlobToBridge(url: String, fileName: String): String {
         val quotedUrl = JSONObject.quote(url)
@@ -325,7 +325,7 @@ object JsSnippets {
         (function(){
           var url = $quotedUrl;
           var name = $quotedName;
-          var bridge = window.MusenatixDownload;
+          var bridge = window.MetaMuseDownload;
           if(!bridge){ return 'no-bridge'; }
           fetch(url, {credentials:'include'}).then(function(resp){
             if(!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -353,6 +353,43 @@ object JsSnippets {
             try { bridge.fail(name, String(e)); } catch(_e) {}
           });
           return 'started';
+        })()
+        """.trimIndent()
+    }
+
+    /** Klik tombol tolak pada kartu yang teksnya mengandung needle. Hanya atas tap user. */
+    fun clickDeny(needle: String): String {
+        val quoted = JSONObject.quote(needle.take(160))
+        return """
+        (function(){
+          try {
+            $VISIBLE_FN
+            var needle = $quoted;
+            var denyWords = ['deny','tolak','reject','decline','batalkan','cancel'];
+            var btns = Array.prototype.slice.call(document.querySelectorAll('button, [role="button"]'))
+              .filter(__vis);
+            for(var i=0;i<btns.length;i++){
+              var label = ((btns[i].getAttribute('aria-label') || '') + ' ' +
+                           (btns[i].innerText || '')).trim().replace(/\s+/g,' ');
+              var low = label.toLowerCase();
+              if(!label) continue;
+              if(!denyWords.some(function(w){ return low.indexOf(w) !== -1; })) continue;
+              var el = btns[i].parentElement, matched = false;
+              for(var depth=0; el && depth<7; depth++){
+                var t = (el.innerText || '').trim().replace(/\s+/g,' ');
+                if(t.length <= 2500 && t.indexOf(needle) !== -1){ matched = true; break; }
+                if(t.length > 2500) break;
+                el = el.parentElement;
+              }
+              if(matched){
+                btns[i].click();
+                return JSON.stringify({ok:true, button:label.slice(0,60)});
+              }
+            }
+            return JSON.stringify({ok:false, error:'tombol tolak tidak ditemukan'});
+          } catch(e) {
+            return JSON.stringify({ok:false, error:String(e)});
+          }
         })()
         """.trimIndent()
     }

@@ -1,4 +1,4 @@
-# Musenatix — Rancangan Fitur Lengkap
+# MetaMuse — Rancangan Fitur Lengkap
 Tanggal: 12 Des 2026. Status: isolasi sesi TERBUKTI di HP user (MULTI_PROFILE supported, 2 slot login akun berbeda aman, sesi persisten).
 
 ## Keputusan arsitektur
@@ -70,7 +70,7 @@ log unduhan, tema/wallpaper/bahasa) + bug kritis browser/unduhan slot.
 - Bug browser/unduhan diperbaiki: http/https tetap di slot asal (tidak lagi
   dilempar ke browser sistem), onCreateWindow popup masuk slot asal,
   DownloadListener terikat slot asal, pengunduh internal cookie+UA+Referer
-  ke Download/Musenatix (MediaStore), blob:/data: via bridge JS berpotong
+  ke Download/MetaMuse (MediaStore), blob:/data: via bridge JS berpotong
   batas 64 MB, log unduhan persisten + salin link langsung/buka eksternal/
   coba lagi, tekan lama link, file chooser tetap.
 - **Auto Approve DIPERBOLEHKAN user 31 Des 04:23 WIB** (menggantikan larangan
@@ -91,3 +91,14 @@ log unduhan, tema/wallpaper/bahasa) + bug kritis browser/unduhan slot.
   tanpa reload, loading jelas, keyboard tidak menutupi composer, dialog scroll.
 - Nama default slot pertama Jkowi -> Syn hanya instalasi baru.
 - versionCode 6, versionName 3.0.
+
+## Update v3.0 lanjutan (31 Des 2026)
+
+Nama tampil MetaMuse (applicationId tetap), ikon adaptive baru, refactor
+satu file satu tanggung jawab, audit race condition (pool unduhan terbatas,
+sinkronisasi SlotStore, satu scan/klik approval per slot, guard destroy,
+anti broadcast dobel), fitur proper: papan stok berkelompok, transfer file
+skill + registry, statistik tim, approval terpusat Setuju/Tolak tap user,
+mention + ruangan di broadcast, deep-link notifikasi, backup/restore JSON
+tanpa cookie/password/token, pencarian + urutan slot, mode hemat RAM.
+Detail dan batas jujur ada di README bagian v3.0.

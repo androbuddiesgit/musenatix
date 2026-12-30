@@ -23,7 +23,7 @@ object Net {
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "Musenatix/2.0 (Android)")
+                setRequestProperty("User-Agent", "MetaMuse/2.0 (Android)")
                 if (!bearerToken.isNullOrBlank()) {
                     setRequestProperty("Authorization", "Bearer $bearerToken")
                 }

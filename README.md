@@ -1,10 +1,10 @@
-# Musenatix
+# MetaMuse
 
-![Musenatix](musenatix.jpg)
+![MetaMuse](musenatix.jpg)
 
 Semua akun Muse dalam satu tempat.
 
-Musenatix adalah aplikasi Android untuk mengelola beberapa akun Muse dari satu aplikasi. Setiap akun punya slot sendiri, lengkap dengan Broadcast untuk mengirim pesan ke semua akun sekaligus dan Monitor untuk memantau pemakaian akun.
+MetaMuse adalah aplikasi Android untuk mengelola beberapa akun Muse dari satu aplikasi. Setiap akun punya slot sendiri, lengkap dengan Broadcast untuk mengirim pesan ke semua akun sekaligus dan Monitor untuk memantau pemakaian akun.
 
 ## Fitur
 
@@ -14,9 +14,9 @@ Musenatix adalah aplikasi Android untuk mengelola beberapa akun Muse dari satu a
 - Avatar khusus per slot
 - Halaman Akun, Monitor, Sesi, dan Pengaturan
 
-## Update yang Ada di Musenatix Free
+## Update yang Ada di MetaMuse Free
 
-Musenatix Free di repo ini adalah versi multiaccount. Update yang ada di dalamnya:
+MetaMuse Free di repo ini adalah versi multiaccount. Update yang ada di dalamnya:
 
 - Pilihan bahasa Indonesia dan Inggris di Pengaturan
 - Tanda akun sedang bekerja
@@ -24,7 +24,7 @@ Musenatix Free di repo ini adalah versi multiaccount. Update yang ada di dalamny
 - Tombol Fitur Versi Pro di halaman Muse Talk yang terkunci
 - Menu Jaringan terkunci di Pengaturan, baris VPN & Cek IP dan Proxy terlihat dari luar saja
 
-Fitur berikut terkunci di Musenatix Free dan ada di versi Pro:
+Fitur berikut terkunci di MetaMuse Free dan ada di versi Pro:
 
 - Muse Talk tim
 - Ruangan divisi
@@ -43,7 +43,7 @@ Fitur berikut terkunci di Musenatix Free dan ada di versi Pro:
 
 Upgrade dari referensi Musenatix Free v1.1.4 + perbaikan bug browser/unduhan:
 
-- **Dashboard Akun**: header MUSENATIX, tombol Broadcast + Muse Talk,
+- **Dashboard Akun**: header METAMUSE, tombol Broadcast + Muse Talk,
   kartu akun grid/list (pengaturan), kartu Tambahkan Akun, titik status,
   indikator tab hangat. Ketuk kartu membuka slot, tahan untuk kelola.
 - **Navigasi bawah**: Akun, Monitor, Sesi, Pengaturan. Halaman slot punya
@@ -84,7 +84,7 @@ dan perbaikannya:
 4. `blob:`/`data:` gagal total di DownloadManager. **Sekarang diambil dari
    dalam halaman (kredensial sesi ikut) lewat bridge JS**, base64 berpotong,
    batas 64 MB, kegagalan tercatat jujur di log.
-5. Hasil unduhan ke `Download/Musenatix` via MediaStore (Android 10+),
+5. Hasil unduhan ke `Download/MetaMuse` via MediaStore (Android 10+),
    fallback folder publik + media scan (Android 9 ke bawah), dengan
    notifikasi progres/selesai dan log persisten.
 6. Tekan lama link: buka di slot, salin link, buka eksternal, unduh.
@@ -156,4 +156,44 @@ Unduh APK terbaru dari halaman Releases repo ini, lalu pasang di Android. Androi
 
 ## Catatan
 
-Musenatix membuka muse.ai di dalam slot akun masing-masing. Akun Muse disiapkan oleh pengguna sendiri.
+MetaMuse membuka muse.ai di dalam slot akun masing-masing. Akun Muse disiapkan oleh pengguna sendiri.
+
+### Tambahan proper, refactor, dan penjagaan race (v3.0)
+
+- **Papan stok KontenHub**: job dikelompokkan Menunggu ACC / Siap tayang /
+  Sudah tayang / Status lain dari status yang benar-benar terbaca; status
+  tak dikenal tidak dikarang.
+- **Transfer Skill sebagai file**: pilih file dari HP; file teks ≤200 KB
+  isinya dikirim sebagai teks ke composer tujuan (bukan lampiran asli —
+  composer tidak bisa dilampiri otomatis), file biner/besar disimpan ke
+  `Download/MetaMuse` + instruksi lampir manual. Registry lokal tercatat.
+- **Statistik tim**: per slot terkirim, auto-approve, unduh sukses/gagal,
+  terakhir aktif; total broadcast/diskusi/polling + aktivitas 7 hari.
+- **Approval terpusat**: Setuju/Tolak mengklik di slot asal hanya atas tap
+  user, satu klik per slot, tercatat di log.
+- **Broadcast**: mention `@Nama` membatasi tujuan; ruangan divisi bisa dipakai.
+- **Notifikasi slot selesai** deep-link langsung ke slotnya.
+- **Backup/restore JSON**: metadata slot tanpa cookie/password, ruangan,
+  tema, proxy tanpa password, setting Auto Approve. Token tidak ikut.
+- **Pencarian cepat slot**, urutan naik/turun, avatar inisial berwarna.
+- **Mode hemat RAM**: batas tab hangat 2/3/4/tanpa batas; tab tertua
+  ditutup otomatis, cookie tetap, indikator di halaman Sesi.
+- **Refactor**: satu file satu tanggung jawab (MainActivity hanya shell +
+  navigasi; DashboardPage, MonitorPage/Engine, SessionPage, SettingsPage,
+  SlotPage, SlotWebViewFactory, DownloadEngine, AutoApproveEngine,
+  ProxyUi, BroadcastTalk, ApprovalsStockTransfer, SlotManager, UiTheme,
+  BackupConfig, SlotStore, ProxySlot, Downloads, JsSnippets).
+- **Race condition dijaga**: pool unduhan terbatas 2 thread; log/statistik
+  `SlotStore` disinkronkan (thread unduhan vs UI); satu scan + satu klik
+  approval per slot (anti klik ganda); broadcast tidak bisa dobel jalan;
+  callback sesudah Activity destroy tidak menyentuh UI; slot tertutup saat
+  operasi jalan dibatalkan aman; executor proxy memakai pool bersama
+  (tidak bocor per apply); monitor berhenti saat pause/destroy.
+- **Ikon baru** adaptive (tiga slot agen berwarna + titik kepala) dan nama
+  tampil **MetaMuse** di launcher/header/notifikasi/artifact APK.
+
+Sengaja TIDAK dibuat: proxy per-slot simultan (AndroidX ProxyController
+global — konfigurasi per slot diterapkan mengikuti slot yang dibuka,
+diberi label persis begitu), daftar proxy publik gratis bawaan (trafik
+login lewat server asing tidak aman), auto-login/simpan password, dan
+fitur yang butuh backend baru/mengarang data.

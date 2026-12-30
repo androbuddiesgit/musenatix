@@ -1,12 +1,31 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#0A0A0A"
-        android:pathData="M0,0 h108 v108 h-108 z"/>
+    <path android:fillColor="#14141A" android:pathData="M0,0 h108 v108 h-108 z"/>
+
+    <!-- MetaMuse: tiga slot agen berwarna, terbaca di ukuran kecil.
+         Semua bentuk di dalam zona aman adaptive icon (18..90). -->
+    <!-- Slot kiri (kuning) -->
     <path android:fillColor="#FFD60A"
-        android:pathData="M28,30 h12 a4,4 0 0 1 4,4 v40 a4,4 0 0 1 -4,4 h-12 a4,4 0 0 1 -4,-4 v-40 a4,4 0 0 1 4,-4 z"/>
+        android:pathData="M25,34 h13 a5,5 0 0 1 5,5 v30 a5,5 0 0 1 -5,5 h-13 a5,5 0 0 1 -5,-5 v-30 a5,5 0 0 1 5,-5 z"/>
+    <!-- Slot tengah (biru, lebih tinggi = agen utama) -->
     <path android:fillColor="#4CC9F0"
-        android:pathData="M48,22 h12 a4,4 0 0 1 4,4 v56 a4,4 0 0 1 -4,4 h-12 a4,4 0 0 1 -4,-4 v-56 a4,4 0 0 1 4,-4 z"/>
+        android:pathData="M47.5,24 h13 a5,5 0 0 1 5,5 v50 a5,5 0 0 1 -5,5 h-13 a5,5 0 0 1 -5,-5 v-50 a5,5 0 0 1 5,-5 z"/>
+    <!-- Slot kanan (hijau) -->
     <path android:fillColor="#80ED99"
-        android:pathData="M68,30 h12 a4,4 0 0 1 4,4 v40 a4,4 0 0 1 -4,4 h-12 a4,4 0 0 1 -4,-4 v-40 a4,4 0 0 1 4,-4 z"/>
+        android:pathData="M70,34 h13 a5,5 0 0 1 5,5 v30 a5,5 0 0 1 -5,5 h-13 a5,5 0 0 1 -5,-5 v-30 a5,5 0 0 1 5,-5 z"/>
+    <!-- Titik kepala agen (gelap di atas warna terang) -->
+    <path android:fillColor="#14141A"
+        android:pathData="M31.5,42 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0"/>
+    <path android:fillColor="#14141A"
+        android:pathData="M54,34 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
+    <path android:fillColor="#14141A"
+        android:pathData="M76.5,42 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0"/>
+    <!-- Garis badan sederhana -->
+    <path android:fillColor="#14141A"
+        android:pathData="M26,58 h11 v5 h-11 z"/>
+    <path android:fillColor="#14141A"
+        android:pathData="M48,52 h12 v5 h-12 z"/>
+    <path android:fillColor="#14141A"
+        android:pathData="M71,58 h11 v5 h-11 z"/>
 </vector>

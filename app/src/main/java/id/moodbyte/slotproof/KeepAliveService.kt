@@ -49,10 +49,10 @@ class KeepAliveService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Mode jaga Musenatix",
+                "Mode jaga MetaMuse",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Menjaga slot Musenatix tetap hidup"
+                description = "Menjaga slot MetaMuse tetap hidup"
                 setShowBadge(false)
             }
             manager.createNotificationChannel(channel)
@@ -72,7 +72,7 @@ class KeepAliveService : Service() {
             Notification.Builder(this)
         }
         return builder
-            .setContentTitle("Musenatix")
+            .setContentTitle("MetaMuse")
             .setContentText("Menjaga $slotCount slot tetap hidup")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentIntent(openIntent)

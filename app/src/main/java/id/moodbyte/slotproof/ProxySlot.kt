@@ -215,7 +215,7 @@ object ProxyStore {
                 .openConnection(javaProxy) as HttpURLConnection
             conn.connectTimeout = 12000
             conn.readTimeout = 12000
-            conn.setRequestProperty("User-Agent", "Musenatix/3.0 (Android)")
+            conn.setRequestProperty("User-Agent", "MetaMuse/3.0 (Android)")
             if (proxy.type != "socks5" && proxy.username.isNotBlank()) {
                 val basic = Base64.encodeToString(
                     "${proxy.username}:${proxy.password}".toByteArray(Charsets.UTF_8),
