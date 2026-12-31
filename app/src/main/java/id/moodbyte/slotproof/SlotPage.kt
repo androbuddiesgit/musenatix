@@ -93,50 +93,20 @@ internal fun MainActivity.buildSlotPage(): LinearLayout {
     tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     tabScroll.addView(tabRow)
     topBar.addView(tabScroll)
-    topBar.addView(smallButton("↻", t("Muat ulang slot aktif", "Reload active slot")) {
-        activeWebView()?.reload()
-    })
-    page.addView(topBar)
-
-    // Bar alamat: URL saat ini + salin + buka eksternal + home.
-    val urlBar = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(6), dp(2), dp(6), dp(4))
-    }
-    urlBar.addView(smallButton("⌂", "Home muse.ai") {
-        activeWebView()?.loadUrl(HOME_URL)
-    })
     urlText = TextView(this).apply {
-        text = HOME_URL
-        textSize = 12f
+        text = "muse.ai"
+        textSize = 11f
         maxLines = 1
-        ellipsize = TextUtils.TruncateAt.MIDDLE
-        gravity = Gravity.CENTER_VERTICAL
+        ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER
         minHeight = dp(48)
-        setPadding(dp(10), dp(6), dp(10), dp(6))
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        contentDescription = t("Alamat halaman saat ini", "Current page address")
+        setPadding(dp(8), dp(6), dp(8), dp(6))
+        contentDescription = t("Alamat halaman, ketuk untuk detail", "Page address, tap for details")
+        setOnClickListener { showUrlSheet() }
     }
-    urlBar.addView(urlText)
-    urlBar.addView(smallButton("⧉", t("Salin link", "Copy link")) {
-        val url = activeWebView()?.url ?: slotUrls[activeSlotId] ?: HOME_URL
-        copyToClipboard(url)
-        toast(t("Link disalin", "Link copied"))
-    })
-    urlBar.addView(smallButton("↗", t("Buka di browser eksternal", "Open in external browser")) {
-        val url = activeWebView()?.url ?: slotUrls[activeSlotId] ?: HOME_URL
-        openExternal(Uri.parse(url))
-    })
-    page.addView(urlBar)
-
-    val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-    actionRow.addView(actionButton(t("Siaran", "Broadcast")) { showBroadcast() })
-    actionRow.addView(actionButton("Talk") { showTalk() })
-    actionRow.addView(actionButton("Approval") { showApprovals() })
-    actionRow.addView(actionButton(t("Stok", "Stock")) { showKontenHubStock() })
-    actionRow.addView(actionButton("Transfer") { showTransfer() })
-    page.addView(actionRow)
+    topBar.addView(urlText)
+    topBar.addView(smallButton("⋮", t("Menu slot", "Slot menu")) { showSlotMenu() })
+    page.addView(topBar)
 
     progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 100
@@ -181,10 +151,10 @@ internal fun MainActivity.buildSlotPage(): LinearLayout {
 internal fun MainActivity.refreshUrlBar() {
     if (!slotPageReady) return
     val url = activeWebView()?.url ?: activeSlotId?.let { slotUrls[it] } ?: HOME_URL
-    urlText.text = url
+    urlText.text = try { Uri.parse(url).host ?: url } catch (e: Exception) { url }
     val p = palette()
-    urlText.setTextColor(p.fg)
-    urlText.background = roundedBg(p.card, dp(24)).apply { setStroke(dp(1), p.border) }
+    urlText.setTextColor(p.muted)
+    urlText.background = roundedBg(Color.TRANSPARENT, dp(24))
 }
 
 internal fun MainActivity.refreshLoadUi() {
@@ -216,7 +186,7 @@ internal fun MainActivity.rebuildTabs() {
             minHeight = dp(48)
             minWidth = 0
             minimumWidth = 0
-            setPadding(dp(14), dp(6), dp(14), dp(6))
+            setPadding(dp(12), dp(4), dp(12), dp(4))
             if (active) {
                 typeface = Typeface.DEFAULT_BOLD
                 background = roundedBg(parseColorSafe(slot.colorHex), dp(24))
@@ -236,21 +206,57 @@ internal fun MainActivity.rebuildTabs() {
         }
         tabRow.addView(button)
     }
-    tabRow.addView(Button(this).apply {
-        text = "+ Slot"
-        isAllCaps = false
-        textSize = 14f
-        minHeight = dp(48)
-        minWidth = 0
-        minimumWidth = 0
-        setPadding(dp(14), dp(6), dp(14), dp(6))
-        background = roundedBg(p.card, dp(24)).apply { setStroke(dp(1), p.border) }
-        setTextColor(p.fg)
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) }
-        setOnClickListener { showAddSlot() }
-    })
+
+}
+
+
+/** Menu slot: semua aksi yang dulu jadi baris tombol permanen. */
+internal fun MainActivity.showSlotMenu() {
+    val items = arrayOf(
+        t("Siaran", "Broadcast"), "Muse Talk", "Approval",
+        t("Stok Konten", "Content Stock"), "Transfer",
+        t("Muat ulang", "Reload"), t("Alamat halaman", "Page address"),
+        t("Tambah slot", "Add slot")
+    )
+    AlertDialog.Builder(this)
+        .setTitle(slots.firstOrNull { it.id == activeSlotId }?.name ?: "MetaMuse")
+        .setItems(items) { _, which ->
+            when (which) {
+                0 -> showBroadcast()
+                1 -> showTalk()
+                2 -> showApprovals()
+                3 -> showKontenHubStock()
+                4 -> showTransfer()
+                5 -> activeWebView()?.reload()
+                6 -> showUrlSheet()
+                7 -> showAddSlot()
+            }
+        }
+        .show()
+}
+
+/** Detail alamat: URL penuh, salin, eksternal, home, reload. */
+internal fun MainActivity.showUrlSheet() {
+    val url = activeWebView()?.url ?: activeSlotId?.let { slotUrls[it] } ?: HOME_URL
+    val items = arrayOf(
+        t("Salin link", "Copy link"),
+        t("Buka di browser eksternal", "Open in external browser"),
+        "Home muse.ai",
+        t("Muat ulang", "Reload")
+    )
+    AlertDialog.Builder(this)
+        .setTitle(t("Alamat halaman", "Page address"))
+        .setMessage(url)
+        .setItems(items) { _, which ->
+            when (which) {
+                0 -> { copyToClipboard(url); toast(t("Link disalin", "Link copied")) }
+                1 -> openExternal(Uri.parse(url))
+                2 -> activeWebView()?.loadUrl(HOME_URL)
+                3 -> activeWebView()?.reload()
+            }
+        }
+        .setNegativeButton(t("Tutup", "Close"), null)
+        .show()
 }
 
 internal fun MainActivity.showSlot(slotId: String) {

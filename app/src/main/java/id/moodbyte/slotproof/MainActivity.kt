@@ -74,7 +74,7 @@ import java.util.UUID
 
 
 /**
- * MetaMuse v3.0 (nama tampil baru; applicationId/package tetap
+ * MetaMuse v3.1 (nama tampil baru; applicationId/package tetap
  * id.moodbyte.slotproof supaya update menimpa instalasi lama dan sesi
  * slot tidak hilang). Shell + navigasi saja; halaman/fitur di file
  * terpisah per tanggung jawab (DashboardPage, MonitorPage/Engine,
@@ -293,6 +293,8 @@ class MainActivity : Activity() {
             slotPage.animate().alpha(1f).setDuration(160).start()
             refreshUrlBar()
         }
+        // Bottom nav hanya di dashboard; halaman slot full untuk chat.
+        bottomNav.visibility = if (page == Page.SLOT) View.GONE else View.VISIBLE
         rebuildBottomNav()
     }
 
